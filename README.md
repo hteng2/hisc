@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-# hisc
-=======
 # Virtual Machine V2 Specification
 
 ## Architecture
@@ -101,4 +98,3 @@ size = 1, 2, 4, 8 bytes
 | 13  |      |           |
 | 14  |      |           |
 | 15  |      |           |
->>>>>>> 4387f4d (initial commit)
