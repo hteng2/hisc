@@ -1,13 +1,30 @@
 #ifndef instructions_h
 #define instructions_h
 
-#include "memory.h"
 #include <cstdint>
-#include <optional>
+#include <expected>
 #include <string>
-#include <string_view>
 
-namespace vm {
+namespace instr {
+enum class Register : uint8_t {
+    Cz,
+    Pc,
+    R0,
+    R1,
+    R2,
+    R3,
+    R4,
+    R5,
+    R6,
+    R7,
+    R8,
+    R9,
+    Ra,
+    Rb,
+    Rc,
+    Rd,
+};
+
 enum class InstructionType : uint8_t {
     Push = 0,
     Pop = 1,
@@ -55,113 +72,169 @@ enum class Optype2 : uint8_t {
 };
 
 enum class Size : uint8_t {
-    S1 = 1,
-    S2 = 2,
-    S4 = 4,
-    S8 = 8,
+    B = 1,
+    W = 2,
+    D = 4,
+    Q = 8,
 };
 
 typedef uint8_t Mask;
 
+// Layout of the 32-bit instruction word:
+//   bits  0- 3  instruction type
+//   bits  4- 7  option (size / mask / op type)
+//   bits  8-15  operand 1
+//   bits 16-23  operand 2
+//   bits 24-31  operand 3
+struct Instruction {
+    uint32_t code;
+
+    constexpr InstructionType type() const {
+        return static_cast<InstructionType>(field(0, 4));
+    }
+    constexpr uint32_t field(unsigned shift, unsigned width) const {
+        return (code >> shift) & ((uint32_t{1} << width) - 1);
+    }
+    std::expected<void, std::string> validate();
+};
+
+// Per-instruction views over the raw instruction word.
 struct Push {
-    uint8_t code : 4;
-    Size size : 4;
-    Register src;
+    uint32_t code;
+    constexpr Size size() const { return static_cast<Size>((code >> 4) & 0xF); }
+    constexpr Register src() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 struct Pop {
-    uint8_t code : 4;
-    Size size : 4;
-    Register dest;
+    uint32_t code;
+    constexpr Size size() const { return static_cast<Size>((code >> 4) & 0xF); }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 struct Alloc {
-    uint8_t code;
-    Register addr;
-    Register size;
+    uint32_t code;
+    constexpr Register addr() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register size() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
 };
 struct Free {
-    uint8_t code;
-    Register addr;
+    uint32_t code;
+    constexpr Register addr() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 struct Load {
-    uint8_t code : 4;
-    Size size : 4;
-    Register dest;
-    Register addr;
-    Register offset;
+    uint32_t code;
+    constexpr Size size() const { return static_cast<Size>((code >> 4) & 0xF); }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register addr() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
+    constexpr Register offset() const {
+        return static_cast<Register>((code >> 24) & 0xFF);
+    }
 };
 struct Store {
-    uint8_t code : 4;
-    Size size : 4;
-    Register src;
-    Register addr;
-    Register offset;
+    uint32_t code;
+    constexpr Size size() const { return static_cast<Size>((code >> 4) & 0xF); }
+    constexpr Register src() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register addr() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
+    constexpr Register offset() const {
+        return static_cast<Register>((code >> 24) & 0xFF);
+    }
 };
 struct Set {
-    uint8_t code : 4;
-    Mask mask : 4;
-    Register dest;
-    uint16_t val;
+    uint32_t code;
+    constexpr Mask mask() const { return static_cast<Mask>((code >> 4) & 0xF); }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr uint16_t val() const {
+        return static_cast<uint16_t>((code >> 16) & 0xFFFF);
+    }
 };
 struct Write {
-    uint8_t code : 4;
-    Mask mask : 4;
-    Register dest;
-    uint16_t val;
+    uint32_t code;
+    constexpr Mask mask() const { return static_cast<Mask>((code >> 4) & 0xF); }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr uint16_t val() const {
+        return static_cast<uint16_t>((code >> 16) & 0xFFFF);
+    }
 };
 struct Op1 {
-    uint8_t code : 4;
-    Optype1 type : 4;
-    Register dest;
-    Register val1;
-    Register val2;
+    uint32_t code;
+    constexpr Optype1 optype() const {
+        return static_cast<Optype1>((code >> 4) & 0xF);
+    }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register val1() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
+    constexpr Register val2() const {
+        return static_cast<Register>((code >> 24) & 0xFF);
+    }
 };
 struct Op2 {
-    uint8_t code : 4;
-    Optype2 type : 4;
-    Register dest;
-    Register val1;
-    Register val2;
+    uint32_t code;
+    constexpr Optype2 optype() const {
+        return static_cast<Optype2>((code >> 4) & 0xF);
+    }
+    constexpr Register dest() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register val1() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
+    constexpr Register val2() const {
+        return static_cast<Register>((code >> 24) & 0xFF);
+    }
 };
 struct If {
-    uint8_t code;
-    Register cond;
+    uint32_t code;
+    constexpr Register cond() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 struct Jmp {
-    uint8_t code;
-    Register loc;
-    Register offset;
+    uint32_t code;
+    constexpr Register loc() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
+    constexpr Register offset() const {
+        return static_cast<Register>((code >> 16) & 0xFF);
+    }
 };
 struct Print {
-    uint8_t code;
-    Register src;
+    uint32_t code;
+    constexpr Register src() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 struct Exit {
-    uint8_t code;
-    Register src;
-};
-
-union Instruction {
     uint32_t code;
-    InstructionType type;
-    Push instr_push;
-    Pop instr_pop;
-    Alloc instr_alloc;
-    Free instr_free;
-    Load instr_load;
-    Store instr_store;
-    Set instr_set;
-    Write instr_write;
-    Op1 instr_op1;
-    Op2 instr_op2;
-    If instr_if;
-    Jmp instr_jmp;
-    Print instr_print;
-    Exit instr_exit;
+    constexpr Register src() const {
+        return static_cast<Register>((code >> 8) & 0xFF);
+    }
 };
 
-std::optional<std::string_view> instruction_validate(Instruction instruction);
-std::string instruction_stringify(Instruction instruction);
+std::string stringify(Instruction instruction);
+std::expected<Instruction, std::string> parse(std::string s);
 
-} // namespace vm
+} // namespace instr
 
 #endif
